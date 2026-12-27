@@ -115,6 +115,21 @@ struct SettingsView: View {
                                     status = "图片缓存已清除"
                                 } label: { Label("清除图片缓存", systemImage: "photo.badge.arrow.down") }
                             }
+                            card("作者") {
+                                Link(destination: URL(string: "https://github.com/jdjdjdjdde752-lgtm")!) {
+                                    HStack(spacing: 14) {
+                                        Image("AuthorAvatar")
+                                            .resizable().scaledToFill()
+                                            .frame(width: 56, height: 56)
+                                            .clipShape(Circle())
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("小杜").font(.title3.weight(.semibold)).foregroundStyle(.blue)
+                                            Text("github.com/jdjdjdjdde752-lgtm").font(.subheadline).foregroundStyle(.secondary)
+                                        }
+                                        Spacer()
+                                    }
+                                }
+                            }
                             card("关于") {
                                 row("App 版本", appVersion)
                                 row("机型与配图来源", "Apple 官方")
