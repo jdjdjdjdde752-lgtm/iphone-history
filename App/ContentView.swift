@@ -1,6 +1,7 @@
 import SwiftUI
 struct ContentView: View {
     @EnvironmentObject var store: Store
+    @AppStorage("themeMode") private var themeMode: ThemeMode = .system
     @State private var query = ""
     @State private var showFavoritesOnly = false
     var filtered: [IPhoneModel] {
@@ -13,7 +14,7 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                FluidBackground()
+                AppBackground()
                 ScrollView {
                     GlassEffectContainer(spacing: 16) {
                         LazyVStack(spacing: 16) {
@@ -42,6 +43,19 @@ struct ContentView: View {
             .searchable(text: $query, prompt: "搜索机型 / 芯片 / 年份")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        ForEach(ThemeMode.allCases, id: \.self) { mode in
+                            Button {
+                                themeMode = mode
+                            } label: {
+                                Label(mode.label, systemImage: themeMode == mode ? "checkmark" : mode.icon)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: themeMode.icon)
+                    }.glassEffect(.regular.interactive(), in: .circle)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showFavoritesOnly.toggle() } label: {
                         Image(systemName: showFavoritesOnly ? "heart.fill" : "heart")
                     }.glassEffect(.regular.interactive(), in: .circle)
@@ -51,11 +65,10 @@ struct ContentView: View {
         }
     }
 }
-struct FluidBackground: View {
+/// 系统语义背景：随深色/浅色模式自动黑白切换
+struct AppBackground: View {
     var body: some View {
-        LinearGradient(colors: [.blue.opacity(0.35), .purple.opacity(0.30), .pink.opacity(0.25), .orange.opacity(0.20)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-            .ignoresSafeArea()
+        Color(.systemBackground).ignoresSafeArea()
     }
 }
 struct ModelCard: View {
@@ -85,7 +98,7 @@ struct DetailView: View {
     let model: IPhoneModel
     var body: some View {
         ZStack {
-            FluidBackground()
+            AppBackground()
             ScrollView {
                 GlassEffectContainer(spacing: 16) {
                     VStack(spacing: 16) {
@@ -105,7 +118,7 @@ struct DetailView: View {
                         Text(model.description).font(.body).lineSpacing(6)
                             .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                        Text("图片来源：Wikimedia Commons（\(model.imageSource)）").font(.caption2).foregroundStyle(.secondary)
+                        Text("图片来源：\(model.imageSource)").font(.caption2).foregroundStyle(.secondary)
                     }.padding()
                 }
             }
