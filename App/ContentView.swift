@@ -66,7 +66,7 @@ struct ModelCard: View {
             AsyncImage(url: URL(string: model.imageURL)) { phase in
                 if let image = phase.image { image.resizable().scaledToFill() }
                 else { ZStack { Color.secondary.opacity(0.15); Image(systemName: "iphone").foregroundStyle(.secondary) } }
-            }.frame(width: 76, height: 76).clipShape(RoundedRectangle(cornerRadius: 18))
+            }.frame(width: 76, height: 76).background(Color.white).clipShape(RoundedRectangle(cornerRadius: 18))
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.name).font(.headline)
                 Text("\(model.releaseDate) · \(model.chip)").font(.subheadline).foregroundStyle(.secondary)
@@ -92,7 +92,7 @@ struct DetailView: View {
                         AsyncImage(url: URL(string: model.imageURL)) { phase in
                             if let image = phase.image { image.resizable().scaledToFit() }
                             else { ZStack { Color.secondary.opacity(0.15); ProgressView() }.frame(height: 280) }
-                        }.clipShape(RoundedRectangle(cornerRadius: 28))
+                        }.background(Color.white).clipShape(RoundedRectangle(cornerRadius: 28))
                         if !model.imageNote.isEmpty {
                             Text(model.imageNote).font(.caption).foregroundStyle(.secondary)
                         }

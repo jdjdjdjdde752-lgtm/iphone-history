@@ -31,5 +31,5 @@
 ## 数据与图片来源
 
 - 机型参数与发布日期：综合 Apple 官网/Newsroom 与维基百科「List of iPhone models」整理，起售价为美国首发价（美元）。
-- 配图：Wikimedia Commons 上的真实照片（直链加载，每张来源文件名记录在数据 `imageSource` 字段；个别机型暂无真实图时用同系列图并在 `imageNote` 标注）。图片版权归原作者，遵循其在 Commons 标注的自由许可（多为 CC BY / CC BY-SA）。
+- 配图：全部 55 款均为 Apple 官方白底产品图，取自 Apple Support「Identify your iPhone model」(https://support.apple.com/en-us/108044) 页面图片（cdsassets.apple.com 官方 CDN 直链加载，来源记录在数据 `imageSource` 字段；个别 PNG 为透明底，App 内以白底显示）。App 图标为第一代 iPhone 官方产品图裁切。图片版权归 Apple Inc.，本项目仅作非商业回顾展示。
 - 本项目为非官方粉丝作品，与 Apple Inc. 无关。iPhone 为 Apple Inc. 商标。
