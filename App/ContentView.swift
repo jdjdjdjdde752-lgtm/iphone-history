@@ -1,7 +1,15 @@
 import SwiftUI
 struct ContentView: View {
+    var body: some View {
+        TabView {
+            Tab("主页", systemImage: "house.fill") { HomeView() }
+            Tab("设置", systemImage: "gearshape.fill") { SettingsView() }
+        }
+        .tint(.primary)
+    }
+}
+struct HomeView: View {
     @EnvironmentObject var store: Store
-    @AppStorage("themeMode") private var themeMode: ThemeMode = .system
     @State private var query = ""
     @State private var showFavoritesOnly = false
     var filtered: [IPhoneModel] {
@@ -40,21 +48,8 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("历代iPhone")
-            .searchable(text: $query, prompt: "搜索机型 / 芯片 / 年份")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索机型 / 芯片 / 年份")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        ForEach(ThemeMode.allCases, id: \.self) { mode in
-                            Button {
-                                themeMode = mode
-                            } label: {
-                                Label(mode.label, systemImage: themeMode == mode ? "checkmark" : mode.icon)
-                            }
-                        }
-                    } label: {
-                        Image(systemName: themeMode.icon)
-                    }.glassEffect(.regular.interactive(), in: .circle)
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showFavoritesOnly.toggle() } label: {
                         Image(systemName: showFavoritesOnly ? "heart.fill" : "heart")
@@ -63,6 +58,90 @@ struct ContentView: View {
             }
             .navigationDestination(for: IPhoneModel.self) { DetailView(model: $0) }
         }
+    }
+}
+struct SettingsView: View {
+    @EnvironmentObject var store: Store
+    @AppStorage("themeMode") private var themeMode: ThemeMode = .system
+    @State private var checking = false
+    @State private var status = ""
+    @State private var confirmClear = false
+    var appVersion: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+        return "\(v) (\(b))"
+    }
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                AppBackground()
+                ScrollView {
+                    GlassEffectContainer(spacing: 16) {
+                        VStack(spacing: 16) {
+                            card("外观") {
+                                Picker("主题", selection: $themeMode) {
+                                    ForEach(ThemeMode.allCases, id: \.self) { mode in
+                                        Label(mode.label, systemImage: mode.icon).tag(mode)
+                                    }
+                                }.pickerStyle(.segmented)
+                                Text("跟随系统时随手机深色/浅色模式自动切换").font(.caption).foregroundStyle(.secondary)
+                            }
+                            card("收藏") {
+                                row("已收藏机型", "\(store.favorites.count) 款")
+                                Button(role: .destructive) { confirmClear = true } label: {
+                                    Label("清空收藏", systemImage: "trash")
+                                }.disabled(store.favorites.isEmpty)
+                            }
+                            card("数据更新") {
+                                row("机型总数", "\(store.models.count) 款")
+                                row("数据版本", "v\(store.dataVersion)")
+                                if !store.dataUpdatedAt.isEmpty { row("数据更新于", store.dataUpdatedAt) }
+                                Button {
+                                    checking = true; status = ""
+                                    Task {
+                                        await store.refreshRemote()
+                                        checking = false
+                                        status = "已检查，当前共 \(store.models.count) 款（数据 v\(store.dataVersion)）"
+                                    }
+                                } label: {
+                                    if checking { ProgressView() } else { Label("检查更新", systemImage: "arrow.triangle.2.circlepath") }
+                                }.disabled(checking)
+                                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
+                                Text("出新 iPhone 后更新仓库数据文件，App 拉取即自动新增，无需重装").font(.caption).foregroundStyle(.secondary)
+                            }
+                            card("存储") {
+                                Button {
+                                    URLCache.shared.removeAllCachedResponses()
+                                    status = "图片缓存已清除"
+                                } label: { Label("清除图片缓存", systemImage: "photo.badge.arrow.down") }
+                            }
+                            card("关于") {
+                                row("App 版本", appVersion)
+                                row("机型与配图来源", "Apple 官方")
+                                Link(destination: URL(string: "https://github.com/\(AppConfig.repoOwner)/\(AppConfig.repoName)")!) {
+                                    Label("GitHub 仓库", systemImage: "chevron.left.forwardslash.chevron.right")
+                                }
+                            }
+                        }.padding()
+                    }
+                }
+            }
+            .navigationTitle("设置")
+            .confirmationDialog("清空全部收藏？", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("清空收藏", role: .destructive) { store.clearFavorites() }
+                Button("取消", role: .cancel) {}
+            }
+        }
+    }
+    func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.headline)
+            content()
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .glassEffect(.regular, in: .rect(cornerRadius: 24))
+    }
+    func row(_ k: String, _ v: String) -> some View {
+        HStack { Text(k).foregroundStyle(.secondary); Spacer(); Text(v) }
     }
 }
 /// 系统语义背景：随深色/浅色模式自动黑白切换
