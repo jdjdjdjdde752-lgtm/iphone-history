@@ -1,15 +1,95 @@
 import SwiftUI
 struct ContentView: View {
+    @EnvironmentObject var lang: LanguageManager
+    @AppStorage("hasSeenOnboarding") private var hasSeenOnboarding = false
     var body: some View {
-        TabView {
-            Tab("主页", systemImage: "house.fill") { HomeView() }
-            Tab("设置", systemImage: "gearshape.fill") { SettingsView() }
+        Group {
+            if hasSeenOnboarding {
+                TabView {
+                    HomeView()
+                        .tabItem { Label(lang.t("home"), systemImage: "house.fill") }
+                    SettingsView()
+                        .tabItem { Label(lang.t("settings"), systemImage: "gearshape.fill") }
+                }
+                .tint(.primary)
+            } else {
+                OnboardingView {
+                    withAnimation(.easeInOut(duration: 0.35)) { hasSeenOnboarding = true }
+                }
+            }
         }
-        .tint(.primary)
+    }
+}
+/// 首次进入的使用教程：全屏分页滑动，设置里可重看
+struct OnboardingView: View {
+    @EnvironmentObject var lang: LanguageManager
+    let onFinish: () -> Void
+    @State private var page = 0
+    private let pages: [(icon: String, titleKey: String, bodyKey: String)] = [
+        ("iphone", "onb1_title", "onb1_body"),
+        ("magnifyingglass", "onb2_title", "onb2_body"),
+        ("heart.fill", "onb3_title", "onb3_body"),
+        ("arrow.triangle.2.circlepath", "onb4_title", "onb4_body"),
+    ]
+    var body: some View {
+        ZStack {
+            AppBackground()
+            TabView(selection: $page) {
+                ForEach(Array(pages.enumerated()), id: \.offset) { index, item in
+                    VStack(spacing: 24) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 56, weight: .light))
+                            .frame(width: 132, height: 132)
+                            .glassEffect(.regular, in: .circle)
+                        Text(lang.t(item.titleKey))
+                            .font(.title.bold())
+                            .multilineTextAlignment(.center)
+                        Text(lang.t(item.bodyKey))
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                    }
+                    .padding(.horizontal, 36)
+                    .padding(.bottom, 110)
+                    .tag(index)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .always))
+            VStack {
+                Spacer()
+                HStack {
+                    Button(lang.t("skip")) { onFinish() }
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    Spacer()
+                    if page < pages.count - 1 {
+                        Button(lang.t("next")) {
+                            withAnimation(.easeInOut(duration: 0.3)) { page += 1 }
+                        }
+                        .font(.body.weight(.semibold))
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 12)
+                        .glassEffect(.regular.interactive(), in: .capsule)
+                    } else {
+                        Button(lang.t("start")) { onFinish() }
+                            .font(.body.weight(.semibold))
+                            .padding(.horizontal, 24)
+                            .padding(.vertical, 12)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 28)
+            }
+        }
     }
 }
 struct HomeView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var lang: LanguageManager
     @State private var query = ""
     @State private var showFavoritesOnly = false
     var filtered: [IPhoneModel] {
@@ -34,21 +114,21 @@ struct HomeView: View {
                                     }
                                 } header: {
                                     HStack {
-                                        Text("\(year) 年").font(.title3.bold())
+                                        Text(lang.f("year_label", String(year))).font(.title3.bold())
                                         Spacer()
-                                        Text("\(filtered.filter { $0.year == year }.count) 款").font(.caption).foregroundStyle(.secondary)
+                                        Text(lang.f("models_count", String(filtered.filter { $0.year == year }.count))).font(.caption).foregroundStyle(.secondary)
                                     }.padding(.horizontal, 4)
                                 }
                             }
                             if filtered.isEmpty {
-                                Text("没有找到机型").foregroundStyle(.secondary).padding(.top, 60)
+                                Text(lang.t("no_models")).foregroundStyle(.secondary).padding(.top, 60)
                             }
                         }.padding()
                     }
                 }
             }
-            .navigationTitle("历代iPhone")
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索机型 / 芯片 / 年份")
+            .navigationTitle(lang.t("app_name"))
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: Text(lang.t("search_prompt")))
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showFavoritesOnly.toggle() } label: {
@@ -62,10 +142,13 @@ struct HomeView: View {
 }
 struct SettingsView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var lang: LanguageManager
     @AppStorage("themeMode") private var themeMode: ThemeMode = .system
     @State private var checking = false
-    @State private var status = ""
+    /// 0 无提示 / 1 已检查更新 / 2 图片缓存已清除（渲染时按当前语言显示）
+    @State private var statusKind = 0
     @State private var confirmClear = false
+    @State private var showTutorial = false
     var appVersion: String {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
@@ -78,44 +161,68 @@ struct SettingsView: View {
                 ScrollView {
                     GlassEffectContainer(spacing: 16) {
                         VStack(spacing: 16) {
-                            card("外观") {
-                                Picker("主题", selection: $themeMode) {
+                            card(lang.t("language")) {
+                                Picker(lang.t("language"), selection: Binding(
+                                    get: { lang.mode },
+                                    set: { lang.mode = $0 }
+                                )) {
+                                    Text(lang.followSystemLabel).tag("system")
+                                    Text("简体中文").tag("zh-Hans")
+                                    Text("English").tag("en")
+                                    Text("繁體中文").tag("zh-Hant")
+                                    Text("日本語").tag("ja")
+                                }.pickerStyle(.menu)
+                                Text(lang.t("content_note")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            card(lang.t("appearance")) {
+                                Picker(lang.t("theme"), selection: $themeMode) {
                                     ForEach(ThemeMode.allCases, id: \.self) { mode in
-                                        Label(mode.label, systemImage: mode.icon).tag(mode)
+                                        Label(lang.t(mode.labelKey), systemImage: mode.icon).tag(mode)
                                     }
                                 }.pickerStyle(.segmented)
-                                Text("跟随系统时随手机深色/浅色模式自动切换").font(.caption).foregroundStyle(.secondary)
+                                Text(lang.t("theme_hint")).font(.caption).foregroundStyle(.secondary)
                             }
-                            card("收藏") {
-                                row("已收藏机型", "\(store.favorites.count) 款")
+                            card(lang.t("tutorial")) {
+                                Button { showTutorial = true } label: {
+                                    Label(lang.t("watch_tutorial"), systemImage: "play.rectangle")
+                                }
+                            }
+                            card(lang.t("favorites")) {
+                                row(lang.t("favorited_models"), lang.f("models_count", String(store.favorites.count)))
                                 Button(role: .destructive) { confirmClear = true } label: {
-                                    Label("清空收藏", systemImage: "trash")
+                                    Label(lang.t("clear_favorites"), systemImage: "trash")
                                 }.disabled(store.favorites.isEmpty)
                             }
-                            card("数据更新") {
-                                row("机型总数", "\(store.models.count) 款")
-                                row("数据版本", "v\(store.dataVersion)")
-                                if !store.dataUpdatedAt.isEmpty { row("数据更新于", store.dataUpdatedAt) }
+                            card(lang.t("data_update")) {
+                                row(lang.t("total_models"), lang.f("models_count", String(store.models.count)))
+                                row(lang.t("data_version"), "v\(store.dataVersion)")
+                                if !store.dataUpdatedAt.isEmpty { row(lang.t("data_updated_at"), store.dataUpdatedAt) }
                                 Button {
-                                    checking = true; status = ""
+                                    checking = true; statusKind = 0
                                     Task {
                                         await store.refreshRemote()
                                         checking = false
-                                        status = "已检查，当前共 \(store.models.count) 款（数据 v\(store.dataVersion)）"
+                                        statusKind = 1
                                     }
                                 } label: {
-                                    if checking { ProgressView() } else { Label("检查更新", systemImage: "arrow.triangle.2.circlepath") }
+                                    if checking { ProgressView() } else { Label(lang.t("check_update"), systemImage: "arrow.triangle.2.circlepath") }
                                 }.disabled(checking)
-                                if !status.isEmpty { Text(status).font(.caption).foregroundStyle(.secondary) }
-                                Text("出新 iPhone 后更新仓库数据文件，App 拉取即自动新增，无需重装").font(.caption).foregroundStyle(.secondary)
+                                if statusKind == 1 {
+                                    Text(lang.f("checked_status", String(store.models.count), String(store.dataVersion)))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Text(lang.t("data_hint")).font(.caption).foregroundStyle(.secondary)
                             }
-                            card("存储") {
+                            card(lang.t("storage")) {
                                 Button {
                                     URLCache.shared.removeAllCachedResponses()
-                                    status = "图片缓存已清除"
-                                } label: { Label("清除图片缓存", systemImage: "photo.badge.arrow.down") }
+                                    statusKind = 2
+                                } label: { Label(lang.t("clear_cache"), systemImage: "photo.badge.arrow.down") }
+                                if statusKind == 2 {
+                                    Text(lang.t("cache_cleared")).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
-                            card("作者") {
+                            card(lang.t("author")) {
                                 Link(destination: URL(string: "https://github.com/jdjdjdjdde752-lgtm")!) {
                                     HStack(spacing: 14) {
                                         Image("AuthorAvatar")
@@ -130,21 +237,25 @@ struct SettingsView: View {
                                     }
                                 }
                             }
-                            card("关于") {
-                                row("App 版本", appVersion)
-                                row("机型与配图来源", "Apple 官方")
+                            card(lang.t("about")) {
+                                row(lang.t("app_version"), appVersion)
+                                row(lang.t("source_label"), lang.t("source_value"))
                                 Link(destination: URL(string: "https://github.com/\(AppConfig.repoOwner)/\(AppConfig.repoName)")!) {
-                                    Label("GitHub 仓库", systemImage: "chevron.left.forwardslash.chevron.right")
+                                    Label(lang.t("github_repo"), systemImage: "chevron.left.forwardslash.chevron.right")
                                 }
                             }
                         }.padding()
                     }
                 }
             }
-            .navigationTitle("设置")
-            .confirmationDialog("清空全部收藏？", isPresented: $confirmClear, titleVisibility: .visible) {
-                Button("清空收藏", role: .destructive) { store.clearFavorites() }
-                Button("取消", role: .cancel) {}
+            .navigationTitle(lang.t("settings"))
+            .confirmationDialog(lang.t("confirm_clear"), isPresented: $confirmClear, titleVisibility: .visible) {
+                Button(lang.t("clear_favorites"), role: .destructive) { store.clearFavorites() }
+                Button(lang.t("cancel"), role: .cancel) {}
+            }
+            .sheet(isPresented: $showTutorial) {
+                OnboardingView { showTutorial = false }
+                    .environmentObject(lang)
             }
         }
     }
@@ -167,6 +278,7 @@ struct AppBackground: View {
 }
 struct ModelCard: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var lang: LanguageManager
     let model: IPhoneModel
     var body: some View {
         HStack(spacing: 14) {
@@ -177,7 +289,7 @@ struct ModelCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.name).font(.headline)
                 Text("\(model.releaseDate) · \(model.chip)").font(.subheadline).foregroundStyle(.secondary)
-                Text("\(model.screen) · \(model.price) 起").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text("\(model.screen) · \(lang.f("from_price", model.price))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if store.favorites.contains(model.id) { Image(systemName: "heart.fill").foregroundStyle(.pink) }
@@ -189,6 +301,7 @@ struct ModelCard: View {
 }
 struct DetailView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var lang: LanguageManager
     let model: IPhoneModel
     var body: some View {
         ZStack {
@@ -204,15 +317,15 @@ struct DetailView: View {
                             Text(model.imageNote).font(.caption).foregroundStyle(.secondary)
                         }
                         VStack(alignment: .leading, spacing: 10) {
-                            spec("发布日期", model.releaseDate); spec("芯片", model.chip)
-                            spec("屏幕", model.screen); spec("摄像头", model.camera)
-                            spec("存储", model.storage); spec("起售价", model.price)
+                            spec(lang.t("spec_release"), model.releaseDate); spec(lang.t("spec_chip"), model.chip)
+                            spec(lang.t("spec_screen"), model.screen); spec(lang.t("spec_camera"), model.camera)
+                            spec(lang.t("spec_storage"), model.storage); spec(lang.t("spec_price"), model.price)
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .glassEffect(.regular, in: .rect(cornerRadius: 24))
                         Text(model.description).font(.body).lineSpacing(6)
                             .padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .glassEffect(.regular, in: .rect(cornerRadius: 24))
-                        Text("图片来源：\(model.imageSource)").font(.caption2).foregroundStyle(.secondary)
+                        Text(lang.f("image_source", model.imageSource)).font(.caption2).foregroundStyle(.secondary)
                     }.padding()
                 }
             }
@@ -228,6 +341,6 @@ struct DetailView: View {
         }
     }
     func spec(_ k: String, _ v: String) -> some View {
-        HStack(alignment: .top) { Text(k).foregroundStyle(.secondary).frame(width: 72, alignment: .leading); Text(v); Spacer() }
+        HStack(alignment: .top) { Text(k).foregroundStyle(.secondary).frame(width: 96, alignment: .leading); Text(v); Spacer() }
     }
 }

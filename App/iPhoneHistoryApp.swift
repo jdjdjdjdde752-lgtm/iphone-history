@@ -3,11 +3,12 @@ import SwiftUI
 /// 主题三档：跟随系统（默认）/ 浅色（白）/ 深色（黑），@AppStorage 持久化
 enum ThemeMode: String, CaseIterable {
     case system, light, dark
-    var label: String {
+    /// 文案 key，显示时经 LanguageManager 翻译
+    var labelKey: String {
         switch self {
-        case .system: return "跟随系统"
-        case .light: return "浅色"
-        case .dark: return "深色"
+        case .system: return "theme_system"
+        case .light: return "theme_light"
+        case .dark: return "theme_dark"
         }
     }
     var icon: String {
@@ -28,11 +29,14 @@ enum ThemeMode: String, CaseIterable {
 
 @main struct iPhoneHistoryApp: App {
     @StateObject private var store = Store()
+    @StateObject private var lang = LanguageManager()
     @AppStorage("themeMode") private var themeMode: ThemeMode = .system
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(store)
+                .environmentObject(lang)
+                .environment(\.locale, Locale(identifier: lang.effectiveLanguage))
                 .preferredColorScheme(themeMode.colorScheme)
                 .task { await store.refreshRemote() }
         }
